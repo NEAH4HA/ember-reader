@@ -49,3 +49,12 @@ Needs JDK 17+ and the Android SDK (compileSdk 36). `gradle.properties` caps Grad
 ## License
 
 Code: MIT (see `LICENSE`). Literata font: SIL Open Font License (`app/src/main/assets/reader/fonts/OFL.txt`). Icons: Material Icons (Apache 2.0).
+
+## Releasing
+
+Releases are built and signed by GitHub Actions (`.github/workflows/release.yml`):
+
+1. Bump `versionCode` / `versionName` in `app/build.gradle` and commit.
+2. `git tag v1.0.2 && git push --tags`
+
+The workflow restores the signing key from the encrypted repository secrets `EMBER_KEYSTORE_B64` and `EMBER_KEYSTORE_PASSWORD`. It refuses to publish an APK signed with any other key, then attaches the APK to the release.
