@@ -972,8 +972,24 @@ public class ReaderActivity extends Activity {
         boolean known = false;
         for (String[] l : Lookup.LANGS) if (l[0].equals(dev)) known = true;
         if (!known) dev = "en";
-        if (epub != null && Lookup.base(epub.language).equals(Lookup.base(dev))) dev = dev.equals("en") ? "es" : "en";
         return dev;
+    }
+
+    /** Language of the text being translated: "auto" (default) or a fixed code, remembered per book. */
+    private String sourceLang() {
+        return key == null ? "auto" : getSharedPreferences("reader", 0).getString("sl_" + key, "auto");
+    }
+
+    private void pickSourceLang() {
+        String[] names = new String[Lookup.LANGS.length + 1];
+        names[0] = "Detect automatically";
+        for (int i = 0; i < Lookup.LANGS.length; i++) names[i + 1] = Lookup.LANGS[i][1];
+        new AlertDialog.Builder(this).setTitle("Translate from")
+                .setItems(names, (d, i) -> {
+                    if (key != null) getSharedPreferences("reader", 0).edit()
+                            .putString("sl_" + key, i == 0 ? "auto" : Lookup.LANGS[i - 1][0]).apply();
+                    showLookup(lookupText, 1);
+                }).show();
     }
 
     private void pickTargetLang() {
@@ -1054,15 +1070,33 @@ public class ReaderActivity extends Activity {
         lookupBody.addView(tabs);
 
         String target = targetLang();
+        final String source = sourceLang();
+        TextView detectedV = new TextView(this);
         if (tab == 1) {
-            TextView lang = new TextView(this);
-            String from = epub != null && !Lookup.base(epub.language).isEmpty() ? Lookup.langName(Lookup.base(epub.language)) : "Detected language";
-            lang.setText(from + "  →  " + Lookup.langName(target) + "  ▾");
-            lang.setTextColor(accent);
-            lang.setTextSize(14);
-            lang.setPadding(dp(24), dp(10), dp(24), dp(2));
-            lang.setOnClickListener(v -> pickTargetLang());
-            lookupBody.addView(lang);
+            // [From ▾] → [To ▾]
+            LinearLayout langs = new LinearLayout(this);
+            langs.setGravity(Gravity.CENTER_VERTICAL);
+            langs.setPadding(dp(20), dp(10), dp(20), 0);
+            TextView fromV = chip(("auto".equals(source) ? "Detect language" : Lookup.langName(source)) + "  ▾", false);
+            fromV.setOnClickListener(v -> pickSourceLang());
+            TextView arrow = new TextView(this);
+            arrow.setText("→");
+            arrow.setTextColor(fg2);
+            arrow.setTextSize(18);
+            arrow.setGravity(Gravity.CENTER);
+            TextView toV = chip(Lookup.langName(target) + "  ▾", true);
+            toV.setOnClickListener(v -> pickTargetLang());
+            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(0, dp(38), 1);
+            cl.setMargins(dp(4), 0, dp(4), 0);
+            langs.addView(fromV, cl);
+            langs.addView(arrow, new LinearLayout.LayoutParams(dp(28), dp(38)));
+            langs.addView(toV, new LinearLayout.LayoutParams(cl));
+            lookupBody.addView(langs);
+            detectedV.setTextColor(fg2);
+            detectedV.setTextSize(12);
+            detectedV.setPadding(dp(28), dp(6), dp(24), 0);
+            detectedV.setVisibility(View.GONE);
+            lookupBody.addView(detectedV);
         }
 
         TextView body = new TextView(this);
@@ -1098,7 +1132,9 @@ public class ReaderActivity extends Activity {
         }
         lookup.post(() -> lookup.scrollTo(0, 0));
 
-        final String q = lookupText, lang = epub != null ? epub.language : "";
+        final String q = lookupText, bookLang = epub != null ? epub.language : "";
+        final String lang = "auto".equals(source) ? bookLang : source;
+        final String[] detected = {""};
         new Thread(() -> {
             CharSequence result;
             boolean ok = true;
@@ -1110,7 +1146,9 @@ public class ReaderActivity extends Activity {
                         result = "No dictionary entry for “" + q + "”.\nTry the Translate tab.";
                     }
                 } else {
-                    result = Lookup.translate(q, lang, target);
+                    String[] t = Lookup.translate(q, source, bookLang, target);
+                    result = t[0];
+                    detected[0] = t[1];
                 }
             } catch (java.net.UnknownHostException | java.net.SocketTimeoutException | java.net.ConnectException e) {
                 ok = false;
@@ -1126,6 +1164,10 @@ public class ReaderActivity extends Activity {
                 body.setText(res);
                 body.setTextColor(good ? fg : fg2);
                 if (tab == 1 && good) body.setTextSize(18);
+                if (tab == 1 && "auto".equals(source) && !detected[0].isEmpty()) {
+                    detectedV.setText("Detected: " + Lookup.langName(Lookup.base(detected[0]).equals("zh") ? "zh-CN" : Lookup.base(detected[0])));
+                    detectedV.setVisibility(View.VISIBLE);
+                }
             });
         }, "lookup").start();
     }

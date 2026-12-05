@@ -16,7 +16,7 @@ A tiny, offline EPUB reader for Android with a Play Books–style interface, bui
 - Brightness override, keep screen on, volume keys scroll one screen
 - Table of contents, manual bookmarks (tap the bookmark icon; long-press it to list them)
 - Progress scrubber to jump anywhere in the book
-- **Dictionary & translator**: select text, then choose **Copy**, **Dictionary** (Wiktionary definitions) or **Translate** (into 25 languages, via MyMemory, with a shortcut to the Google Translate app if installed).
+- **Dictionary & translator**: select text, then choose **Copy**, **Dictionary** (Wiktionary definitions) or **Translate** (into 25 languages, via MyMemory, with a shortcut to the Google Translate app if installed). The source language is detected automatically (from the alphabet, the book's language for single words, or the translation service for longer passages), or you can fix it per book.
 - Swipes starting on the bottom edge (the system's home / show-navigation gesture) are ignored by the page, so leaving the app doesn't fling the book.
 - Footnotes and internal links, with a "Back to where you were" button
 - Optional publisher styles
