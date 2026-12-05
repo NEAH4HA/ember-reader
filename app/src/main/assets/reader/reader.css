@@ -1,0 +1,12 @@
+@font-face { font-family: "Literata"; src: url("/_app/fonts/Literata-Regular.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Literata"; src: url("/_app/fonts/Literata-Italic.woff2") format("woff2"); font-weight: 400; font-style: italic; font-display: swap; }
+@font-face { font-family: "Literata"; src: url("/_app/fonts/Literata-Bold.woff2") format("woff2"); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "Literata"; src: url("/_app/fonts/Literata-BoldItalic.woff2") format("woff2"); font-weight: 700; font-style: italic; font-display: swap; }
+html { -webkit-text-size-adjust: none; text-size-adjust: none; -webkit-tap-highlight-color: transparent; }
+body { margin: 0; word-wrap: break-word; overflow-wrap: break-word; }
+#book { display: block; }
+#end { height: 30vh; }
+section.ch { display: block; position: relative; margin: 0 auto; max-width: 42em; padding-bottom: 3em; }
+section.ch img, section.ch svg, section.ch video { max-width: 100% !important; height: auto; max-height: 96vh; object-fit: contain; }
+section.ch pre { white-space: pre-wrap; }
+section.ch table { max-width: 100%; }

@@ -1,0 +1,56 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Release signing: key + passwords live outside the repo (~/.android/ember-signing.properties).
+def ksProps = new Properties()
+def ksPropsFile = file("${System.getProperty('user.home')}/.android/ember-signing.properties")
+if (ksPropsFile.exists()) ksPropsFile.withInputStream { ksProps.load(it) }
+def ksFile = ksProps['storeFile'] ? file(ksProps['storeFile']) : null
+
+android {
+    namespace 'io.github.neah4ha.ember'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'io.github.neah4ha.ember'
+        minSdk 24
+        targetSdk 36
+        versionCode 1
+        versionName '1.0.0'
+    }
+
+    signingConfigs {
+        release {
+            if (ksFile?.exists()) {
+                storeFile ksFile
+                storePassword ksProps['password']
+                keyAlias ksProps['alias']
+                keyPassword ksProps['password']
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            signingConfig ksFile?.exists() ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+
+    androidResources {
+        noCompress += ['woff2']
+    }
+
+    dependenciesInfo {
+        includeInApk false
+        includeInBundle false
+    }
+}

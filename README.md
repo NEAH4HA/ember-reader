@@ -1,0 +1,51 @@
+# Ember Reader
+
+A tiny, offline EPUB reader for Android with a Play Books–style interface, built around three things Play Books doesn't do:
+
+- **Reads your EPUBs where they already are.** Point it at a folder on your phone once; every `.epub` inside shows up in the library. No uploading, no downloading, no copies. You can also "Open with → Ember Reader" from any file manager.
+- **The whole book scrolls continuously.** No page turns: chapters flow into each other as you scroll up or down.
+- **Picks up on the exact paragraph you left.** Your position is saved automatically as you read (by chapter + paragraph + offset, not by page), so it survives font, size and margin changes and app restarts.
+
+## Features
+
+- Library grid with covers, author and % read, sorted by last opened
+- Themes: Light, Sepia, Dark, Black
+- **Night light**: a warm orange filter for late-night reading, with adjustable *Warmth* (amber → deep orange) and *Intensity*. It works like a screen filter (multiply), so whites turn orange while blacks stay black. It applies to the page, the toolbars and pictures alike.
+- Typeface: Original (publisher's), Literata (Play Books' default typeface, bundled), Serif, Sans, Mono
+- Text size, line spacing, margins, alignment (publisher / left / justify with hyphenation)
+- Brightness override, keep screen on, volume keys scroll one screen
+- Table of contents, manual bookmarks (tap the bookmark icon; long-press it to list them)
+- Progress scrubber to jump anywhere in the book
+- Footnotes and internal links, with a "Back to where you were" button
+- Optional publisher styles
+
+## Lightweight by design
+
+- ~0.5 MB APK. Plain Java + Android framework, **zero third-party libraries** (no AndroidX, no Compose).
+- **No INTERNET permission.** The app can't go online.
+- Books are opened straight from storage through the system file picker. Only a small cover thumbnail and the metadata are stored.
+- Only the chapters near your position are kept in memory; the rest are loaded as you scroll and dropped once you're past them.
+
+## Install
+
+Download `app-release.apk` from [Releases](../../releases) and open it on your phone (allow "install unknown apps" for your browser/file manager). Requires Android 7.0+.
+
+On first launch, tap **Choose folder** and pick the folder holding your EPUBs (e.g. `Download` or `Books`).
+
+## Build
+
+```sh
+./gradlew assembleRelease   # or assembleDebug
+```
+
+Needs JDK 17+ and the Android SDK (compileSdk 36). `gradle.properties` caps Gradle at 1 GB of heap with a single worker, so it builds on small machines.
+
+## How it works
+
+- `Epub.java` parses `container.xml`, the OPF, and the NCX/nav table of contents with the platform XML pull parser, and reads entries straight from the zip through the file descriptor the system picker hands out.
+- `ReaderActivity` hosts a WebView that loads `assets/reader/index.html`. Every request is answered locally (`shouldInterceptRequest`) from the app's assets or from the zip.
+- `reader.js` fetches chapters on demand and inserts them into one long page, keeping your paragraph anchored while content is added above. It reports the position back to the app (debounced), and that saved position is your automatic bookmark.
+
+## License
+
+Code: MIT (see `LICENSE`). Literata font: SIL Open Font License (`app/src/main/assets/reader/fonts/OFL.txt`). Icons: Material Icons (Apache 2.0).

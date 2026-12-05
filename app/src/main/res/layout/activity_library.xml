@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="64dp"
+        android:gravity="center_vertical"
+        android:paddingStart="20dp"
+        android:paddingEnd="8dp">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Library"
+            android:textColor="@color/text"
+            android:textSize="22sp" />
+
+        <ImageButton
+            android:id="@+id/btn_refresh"
+            style="@style/IconBtn"
+            android:contentDescription="Rescan folders"
+            android:src="@drawable/ic_refresh"
+            android:tint="@color/text2" />
+
+        <ImageButton
+            android:id="@+id/btn_folder"
+            style="@style/IconBtn"
+            android:contentDescription="Add a folder"
+            android:src="@drawable/ic_folder_add"
+            android:tint="@color/text2" />
+
+        <ImageButton
+            android:id="@+id/btn_file"
+            style="@style/IconBtn"
+            android:contentDescription="Add EPUB files"
+            android:src="@drawable/ic_add"
+            android:tint="@color/text2" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/status"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="20dp"
+        android:paddingBottom="8dp"
+        android:textColor="@color/text2"
+        android:textSize="13sp"
+        android:visibility="gone" />
+
+    <GridView
+        android:id="@+id/grid"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipToPadding="false"
+        android:columnWidth="108dp"
+        android:horizontalSpacing="16dp"
+        android:numColumns="auto_fit"
+        android:paddingStart="16dp"
+        android:paddingTop="4dp"
+        android:paddingEnd="16dp"
+        android:scrollbarStyle="outsideOverlay"
+        android:listSelector="@android:color/transparent"
+        android:stretchMode="columnWidth"
+        android:verticalSpacing="20dp" />
+
+    <LinearLayout
+        android:id="@+id/empty"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="32dp"
+        android:visibility="gone">
+
+        <ImageView
+            android:layout_width="72dp"
+            android:layout_height="72dp"
+            android:src="@drawable/ic_book"
+            android:tint="@color/text2" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:gravity="center"
+            android:text="Your books, read right where they are"
+            android:textColor="@color/text"
+            android:textSize="18sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center"
+            android:text="Pick the folder that holds your EPUB files. Nothing is uploaded or copied, and new books in that folder show up automatically."
+            android:textColor="@color/text2"
+            android:textSize="14sp" />
+
+        <Button
+            android:id="@+id/btn_empty_folder"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:backgroundTint="@color/accent"
+            android:paddingStart="24dp"
+            android:paddingEnd="24dp"
+            android:text="Choose folder"
+            android:textAllCaps="false"
+            android:textColor="@color/bg" />
+    </LinearLayout>
+</LinearLayout>
