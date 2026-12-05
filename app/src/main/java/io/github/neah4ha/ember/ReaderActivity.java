@@ -17,7 +17,10 @@ import android.os.Build;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.ActionMode;
 import android.view.KeyEvent;
+import android.view.Menu;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -70,6 +73,18 @@ public class ReaderActivity extends Activity {
     private boolean uiShown, pageReady, seeking, havePos;
     private int linkDepth;
 
+    // Bottom-edge swipes belong to the system (home / show bars), not to the book.
+    private int edgeZone;
+    private boolean edgeGesture;
+
+    // Dictionary / translation card
+    private SheetView lookup;
+    private LinearLayout lookupBody;
+    private volatile String lastSelection = "";
+    private String lookupText = "";
+    private int lookupTab; // 0 = dictionary, 1 = translate
+    private int lookupSeq;
+
     // Latest position reported by the page
     private int curS, curB;
     private float curO, curG;
@@ -98,6 +113,9 @@ public class ReaderActivity extends Activity {
         top = findViewById(R.id.top);
         bottom = findViewById(R.id.bottom);
         panel = findViewById(R.id.panel);
+        lookup = findViewById(R.id.lookup);
+        lookupBody = findViewById(R.id.lookup_body);
+        lookup.setMaxFraction(0.5f);
         panelBody = findViewById(R.id.panel_body);
         titleV = findViewById(R.id.title);
         authorV = findViewById(R.id.author);
@@ -147,6 +165,14 @@ public class ReaderActivity extends Activity {
                 t = ins.getStableInsetTop(); l = ins.getStableInsetLeft(); r = ins.getStableInsetRight();
                 nav = ins.getStableInsetBottom();
             }
+            int gesture = 0;
+            if (Build.VERSION.SDK_INT >= 30) {
+                gesture = ins.getInsetsIgnoringVisibility(WindowInsets.Type.mandatorySystemGestures()).bottom;
+            } else if (Build.VERSION.SDK_INT >= 29) {
+                gesture = ins.getMandatorySystemGestureInsets().bottom;
+            }
+            edgeZone = Math.max(Math.max(gesture, nav), dp(24)) + dp(8);
+            lookup.setPadding(l, 0, r, nav);
             FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) web.getLayoutParams();
             if (lp.topMargin != t || lp.leftMargin != l || lp.rightMargin != r) {
                 lp.setMargins(l, t, r, 0);
@@ -213,6 +239,15 @@ public class ReaderActivity extends Activity {
         if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) WebView.setWebContentsDebuggingEnabled(true);
         web.setVerticalScrollBarEnabled(true);
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        // A swipe that starts on the bottom edge is the system gesture (go home / reveal the
+        // navigation bar). Don't let it fling the book: swallow the whole gesture.
+        web.setOnTouchListener((v, e) -> {
+            int a = e.getActionMasked();
+            if (a == MotionEvent.ACTION_DOWN) edgeGesture = e.getY() >= v.getHeight() - edgeZone;
+            boolean eat = edgeGesture;
+            if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) edgeGesture = false;
+            return eat;
+        });
         web.addJavascriptInterface(bridge, "Android");
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -318,8 +353,21 @@ public class ReaderActivity extends Activity {
         @JavascriptInterface
         public void tap() {
             runOnUiThread(() -> {
-                if (panel.getVisibility() == View.VISIBLE) showPanel(false);
+                if (lookup.getVisibility() == View.VISIBLE) hideLookup();
+                else if (panel.getVisibility() == View.VISIBLE) showPanel(false);
                 else setUi(!uiShown, true);
+            });
+        }
+
+        /** Current text selection (debounced). A single word pops up its definition, like Play Books. */
+        @JavascriptInterface
+        public void selected(String text) {
+            lastSelection = text == null ? "" : text.trim();
+            String t = lastSelection;
+            if (t.isEmpty() || t.length() > 40 || t.contains(" ") || !t.matches(".*\\p{L}.*")) return;
+            runOnUiThread(() -> {
+                if (t.equals(lookupText) && lookup.getVisibility() == View.VISIBLE) return;
+                showLookup(t, 0);
             });
         }
 
@@ -894,6 +942,224 @@ public class ReaderActivity extends Activity {
         panelBody.addView(row);
     }
 
+    // ------------------------------------------------------------------ dictionary & translator
+
+    /** Adds "Define" and "Translate" to the text-selection menu. */
+    @Override
+    public void onActionModeStarted(ActionMode mode) {
+        super.onActionModeStarted(mode);
+        Menu m = mode.getMenu();
+        if (m.findItem(R.id.menu_define) != null) return;
+        m.add(Menu.NONE, R.id.menu_define, 0, "Define").setOnMenuItemClickListener(i -> {
+            selectionThen(t -> showLookup(t, 0));
+            return true;
+        });
+        m.add(Menu.NONE, R.id.menu_translate, 1, "Translate").setOnMenuItemClickListener(i -> {
+            selectionThen(t -> showLookup(t, 1));
+            return true;
+        });
+    }
+
+    interface TextCb { void on(String t); }
+
+    private void selectionThen(TextCb cb) {
+        web.evaluateJavascript("String(window.getSelection())", v -> {
+            String t = lastSelection;
+            try {
+                if (v != null && !v.equals("null")) t = new JSONArray("[" + v + "]").getString(0).trim();
+            } catch (Exception ignored) {
+            }
+            if (!t.isEmpty()) cb.on(t);
+        });
+    }
+
+    private String targetLang() {
+        String saved = getSharedPreferences("reader", 0).getString("tl", null);
+        if (saved != null) return saved;
+        String dev = Locale.getDefault().getLanguage();
+        if (dev.equals("zh")) dev = "zh-CN";
+        boolean known = false;
+        for (String[] l : Lookup.LANGS) if (l[0].equals(dev)) known = true;
+        if (!known) dev = "en";
+        if (epub != null && Lookup.base(epub.language).equals(Lookup.base(dev))) dev = dev.equals("en") ? "es" : "en";
+        return dev;
+    }
+
+    private void pickTargetLang() {
+        String[] names = new String[Lookup.LANGS.length];
+        for (int i = 0; i < names.length; i++) names[i] = Lookup.LANGS[i][1];
+        new AlertDialog.Builder(this).setTitle("Translate into")
+                .setItems(names, (d, i) -> {
+                    getSharedPreferences("reader", 0).edit().putString("tl", Lookup.LANGS[i][0]).apply();
+                    showLookup(lookupText, 1);
+                }).show();
+    }
+
+    private void hideLookup() {
+        js("window.getSelection().removeAllRanges()");
+        lookupSeq++;
+        lookup.animate().translationY(lookup.getHeight()).setDuration(160)
+                .withEndAction(() -> lookup.setVisibility(View.GONE)).start();
+    }
+
+    private void showLookup(String text, int tab) {
+        if (text == null || text.trim().isEmpty()) return;
+        boolean wasVisible = lookup.getVisibility() == View.VISIBLE;
+        lookupText = text.trim().replaceAll("\\s+", " ");
+        lookupTab = tab;
+        final int seq = ++lookupSeq;
+        if (panel.getVisibility() == View.VISIBLE) panel.setVisibility(View.GONE);
+        if (uiShown) setUi(false, true);
+
+        int fg = prefs.fg(), fg2 = prefs.fg2(), accent = prefs.link(), bg = prefs.bg();
+        GradientDrawable sheet = new GradientDrawable();
+        sheet.setColor(bg);
+        float r = dp(20);
+        sheet.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
+        lookup.setBackground(sheet);
+        lookupBody.removeAllViews();
+
+        View handle = new View(this);
+        GradientDrawable hd = new GradientDrawable();
+        hd.setColor(fg2);
+        hd.setCornerRadius(dp(2));
+        handle.setBackground(hd);
+        LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(dp(32), dp(4));
+        hl.gravity = Gravity.CENTER_HORIZONTAL;
+        hl.setMargins(0, dp(10), 0, dp(2));
+        lookupBody.addView(handle, hl);
+
+        // Header: the selected text + close
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(dp(24), dp(4), dp(8), 0);
+        TextView word = new TextView(this);
+        word.setText(lookupText);
+        word.setTextColor(fg);
+        word.setTextSize(lookupText.length() > 40 ? 15 : 21);
+        word.setTypeface(Typeface.SERIF, Typeface.BOLD);
+        word.setMaxLines(3);
+        word.setEllipsize(TextUtils.TruncateAt.END);
+        head.addView(word, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView close = new TextView(this);
+        close.setText("✕");
+        close.setTextSize(18);
+        close.setTextColor(fg2);
+        close.setGravity(Gravity.CENTER);
+        close.setOnClickListener(v -> hideLookup());
+        head.addView(close, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        lookupBody.addView(head);
+
+        // Tabs
+        LinearLayout tabs = new LinearLayout(this);
+        tabs.setPadding(dp(20), dp(8), dp(20), dp(4));
+        TextView tDict = chip("Dictionary", tab == 0), tTrans = chip("Translate", tab == 1);
+        tDict.setOnClickListener(v -> showLookup(lookupText, 0));
+        tTrans.setOnClickListener(v -> showLookup(lookupText, 1));
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, dp(38), 1);
+        tl.setMargins(dp(4), 0, dp(4), 0);
+        tabs.addView(tDict, tl);
+        tabs.addView(tTrans, new LinearLayout.LayoutParams(tl));
+        lookupBody.addView(tabs);
+
+        String target = targetLang();
+        if (tab == 1) {
+            TextView lang = new TextView(this);
+            String from = epub != null && !Lookup.base(epub.language).isEmpty() ? Lookup.langName(Lookup.base(epub.language)) : "Detected language";
+            lang.setText(from + "  →  " + Lookup.langName(target) + "  ▾");
+            lang.setTextColor(accent);
+            lang.setTextSize(14);
+            lang.setPadding(dp(24), dp(10), dp(24), dp(2));
+            lang.setOnClickListener(v -> pickTargetLang());
+            lookupBody.addView(lang);
+        }
+
+        TextView body = new TextView(this);
+        body.setTextColor(fg2);
+        body.setTextSize(16);
+        body.setLineSpacing(0, 1.25f);
+        body.setTextIsSelectable(true);
+        body.setPadding(dp(24), dp(12), dp(24), dp(8));
+        body.setText(tab == 0 ? "Looking up…" : "Translating…");
+        lookupBody.addView(body);
+
+        // Footer actions
+        LinearLayout foot = new LinearLayout(this);
+        foot.setPadding(dp(20), dp(4), dp(20), dp(16));
+        if (tab == 0) {
+            TextView more = chip("Open in Wiktionary ↗", false);
+            more.setOnClickListener(v -> openUrl("https://en.wiktionary.org/wiki/" + Uri.encode(lookupText.replace(' ', '_'))));
+            foot.addView(more, new LinearLayout.LayoutParams(-2, dp(38)));
+        } else {
+            Intent gt = translateAppIntent(lookupText);
+            if (gt != null) {
+                TextView app = chip("Google Translate app ↗", false);
+                app.setOnClickListener(v -> { try { startActivity(gt); } catch (Exception ignored) { } });
+                foot.addView(app, new LinearLayout.LayoutParams(-2, dp(38)));
+            }
+        }
+        lookupBody.addView(foot);
+
+        if (!wasVisible) {
+            lookup.setVisibility(View.VISIBLE);
+            lookup.setTranslationY(getResources().getDisplayMetrics().heightPixels / 2f);
+            lookup.animate().translationY(0).setDuration(200).start();
+        }
+        lookup.post(() -> lookup.scrollTo(0, 0));
+
+        final String q = lookupText, lang = epub != null ? epub.language : "";
+        new Thread(() -> {
+            CharSequence result;
+            boolean ok = true;
+            try {
+                if (tab == 0) {
+                    result = Lookup.define(q, lang, accent, fg2);
+                    if (result == null) {
+                        ok = false;
+                        result = "No dictionary entry for “" + q + "”.\nTry the Translate tab.";
+                    }
+                } else {
+                    result = Lookup.translate(q, lang, target);
+                }
+            } catch (java.net.UnknownHostException | java.net.SocketTimeoutException | java.net.ConnectException e) {
+                ok = false;
+                result = "You're offline. Lookups need an internet connection; the rest of the app works without one.";
+            } catch (Exception e) {
+                ok = false;
+                result = "Couldn't look this up: " + e.getMessage();
+            }
+            final CharSequence res = result;
+            final boolean good = ok;
+            runOnUiThread(() -> {
+                if (seq != lookupSeq) return;
+                body.setText(res);
+                body.setTextColor(good ? fg : fg2);
+                if (tab == 1 && good) body.setTextSize(18);
+            });
+        }, "lookup").start();
+    }
+
+    private Intent translateAppIntent(String text) {
+        if (Build.VERSION.SDK_INT < 23) return null;
+        Intent i = new Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain")
+                .putExtra(Intent.EXTRA_PROCESS_TEXT, text)
+                .putExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, true)
+                .setPackage("com.google.android.apps.translate");
+        try {
+            return getPackageManager().queryIntentActivities(i, 0).isEmpty() ? null : i;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private void openUrl(String url) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (Exception e) {
+            Toast.makeText(this, "No browser available", Toast.LENGTH_SHORT).show();
+        }
+    }
+
     // ------------------------------------------------------------------ lifecycle & keys
 
     @Override
@@ -915,6 +1181,7 @@ public class ReaderActivity extends Activity {
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
+        if (lookup.getVisibility() == View.VISIBLE) { hideLookup(); return; }
         if (panel.getVisibility() == View.VISIBLE) { showPanel(false); return; }
         if (linkDepth > 0) { js("R.back()"); return; }
         super.onBackPressed();

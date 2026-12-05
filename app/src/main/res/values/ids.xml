@@ -1,0 +1,4 @@
+<resources>
+    <item name="menu_define" type="id" />
+    <item name="menu_translate" type="id" />
+</resources>

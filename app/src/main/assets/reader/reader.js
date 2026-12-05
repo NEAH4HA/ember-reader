@@ -385,6 +385,18 @@
     A.tap();
   });
 
+  // Selection -> app (for the dictionary / translator)
+  var selTimer = 0, lastSel = '';
+  document.addEventListener('selectionchange', function () {
+    clearTimeout(selTimer);
+    selTimer = setTimeout(function () {
+      var t = String(window.getSelection() || '').trim();
+      if (t === lastSel) return;
+      lastSel = t;
+      if (A.selected) A.selected(t);
+    }, 450);
+  });
+
   // ------------------------------------------------------------------ start
 
   userStyle.textContent = css(S);

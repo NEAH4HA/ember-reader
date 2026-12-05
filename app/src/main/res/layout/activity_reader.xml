@@ -161,4 +161,22 @@
             android:layout_height="wrap_content"
             android:orientation="vertical" />
     </io.github.neah4ha.ember.SheetView>
+
+    <!-- Dictionary / translation card -->
+    <io.github.neah4ha.ember.SheetView
+        android:id="@+id/lookup"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:elevation="14dp"
+        android:overScrollMode="ifContentScrolls"
+        android:scrollbarStyle="insideOverlay"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:id="@+id/lookup_body"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+    </io.github.neah4ha.ember.SheetView>
 </FrameLayout>

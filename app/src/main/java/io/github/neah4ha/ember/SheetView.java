@@ -4,9 +4,14 @@ import android.content.Context;
 import android.util.AttributeSet;
 import android.widget.ScrollView;
 
-/** Bottom sheet that wraps its content but never grows past 75% of the screen; the rest scrolls. */
+/** Bottom sheet that wraps its content but never grows past a fraction (default 75%) of the screen; the rest scrolls. */
 public class SheetView extends ScrollView {
-    private static final float MAX_FRACTION = 0.75f;
+    private float maxFraction = 0.75f;
+
+    public void setMaxFraction(float f) {
+        maxFraction = f;
+        requestLayout();
+    }
 
     public SheetView(Context c, AttributeSet a) {
         super(c, a);
@@ -21,7 +26,7 @@ public class SheetView extends ScrollView {
         if (MeasureSpec.getMode(heightSpec) == MeasureSpec.UNSPECIFIED || avail == 0) {
             avail = getResources().getDisplayMetrics().heightPixels;
         }
-        int max = Math.round(avail * MAX_FRACTION);
+        int max = Math.round(avail * maxFraction);
         super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(max, MeasureSpec.AT_MOST));
     }
 }

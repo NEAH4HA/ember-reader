@@ -16,13 +16,15 @@ A tiny, offline EPUB reader for Android with a Play Books–style interface, bui
 - Brightness override, keep screen on, volume keys scroll one screen
 - Table of contents, manual bookmarks (tap the bookmark icon; long-press it to list them)
 - Progress scrubber to jump anywhere in the book
+- **Dictionary & translator**: select a word and its definition pops up (Wiktionary); switch to *Translate* for any word or passage, into 25 languages (MyMemory), with a shortcut to the Google Translate app if installed. "Define" and "Translate" are also in the text-selection menu.
+- Swipes starting on the bottom edge (the system's home / show-navigation gesture) are ignored by the page, so leaving the app doesn't fling the book.
 - Footnotes and internal links, with a "Back to where you were" button
 - Optional publisher styles
 
 ## Lightweight by design
 
 - ~0.5 MB APK. Plain Java + Android framework, **zero third-party libraries** (no AndroidX, no Compose).
-- **No INTERNET permission.** The app can't go online.
+- **Offline reading.** The network is used only when you look up a word. The reading page itself can't load anything from the internet: every request is answered locally, and anything else is refused.
 - Books are opened straight from storage through the system file picker. Only a small cover thumbnail and the metadata are stored.
 - Only the chapters near your position are kept in memory; the rest are loaded as you scroll and dropped once you're past them.
 
