@@ -145,12 +145,14 @@
         android:visibility="gone" />
 
     <!-- Display options sheet -->
-    <ScrollView
+    <io.github.neah4ha.ember.SheetView
         android:id="@+id/panel"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom"
         android:elevation="12dp"
+        android:overScrollMode="ifContentScrolls"
+        android:scrollbarStyle="insideOverlay"
         android:visibility="gone">
 
         <LinearLayout
@@ -158,5 +160,5 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical" />
-    </ScrollView>
+    </io.github.neah4ha.ember.SheetView>
 </FrameLayout>

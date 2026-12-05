@@ -642,7 +642,7 @@ public class ReaderActivity extends Activity {
             buildPanel();
             setUi(false, true);
             panel.setVisibility(View.VISIBLE);
-            panel.setTranslationY(dp(400));
+            panel.setTranslationY(getResources().getDisplayMetrics().heightPixels);
             panel.animate().translationY(0).setDuration(200).start();
         } else {
             panel.animate().translationY(panel.getHeight()).setDuration(160)
