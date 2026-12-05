@@ -72,10 +72,22 @@ public final class Prefs {
                 Color.blue(c) * Color.blue(f) / 255);
     }
 
-    int bg() { return mul(THEMES[theme][0], filter()); }
-    int fg() { return mul(THEMES[theme][1], filter()); }
-    int fg2() { return mul(THEMES[theme][2], filter()); }
-    int link() { return mul(THEMES[theme][3], filter()); }
+    /** Night light on a dark theme: pure black page, amber text. */
+    static final int[] NIGHT_DARK = {0xFF000000, 0xFFEBA365, 0xFF9C7048, 0xFFF5C28E};
+
+    boolean nightDark(int t) { return night && t >= 2; }
+
+    /** {page, text, secondary, link} for theme t with the current night light. */
+    int[] colors(int t) {
+        if (nightDark(t)) return NIGHT_DARK;
+        int f = filter();
+        return new int[]{mul(THEMES[t][0], f), mul(THEMES[t][1], f), mul(THEMES[t][2], f), mul(THEMES[t][3], f)};
+    }
+
+    int bg() { return colors(theme)[0]; }
+    int fg() { return colors(theme)[1]; }
+    int fg2() { return colors(theme)[2]; }
+    int link() { return colors(theme)[3]; }
     boolean lightBg() { return theme < 2; }
 
     static String css(int c) {

@@ -10,13 +10,13 @@ A tiny, offline EPUB reader for Android with a Play Books–style interface, bui
 
 - Library grid with covers, author and % read, sorted by last opened
 - Themes: Light, Sepia, Dark, Black
-- **Night light**: a warm orange filter for late-night reading, with adjustable *Warmth* (amber → deep orange) and *Intensity*. It works like a screen filter (multiply), so whites turn orange while blacks stay black. It applies to the page, the toolbars and pictures alike.
+- **Night light**: on the Light and Sepia themes, a warm orange filter with adjustable *Warmth* (amber → deep orange) and *Intensity*. It works like a screen filter (multiply), so whites turn orange while blacks stay black. On the Dark and Black themes, it switches to a pure black page with amber text (`#EBA365`).
 - Typeface: Original (publisher's), Literata (Play Books' default typeface, bundled), Serif, Sans, Mono
 - Text size, line spacing, margins, alignment (publisher / left / justify with hyphenation)
 - Brightness override, keep screen on, volume keys scroll one screen
 - Table of contents, manual bookmarks (tap the bookmark icon; long-press it to list them)
 - Progress scrubber to jump anywhere in the book
-- **Dictionary & translator**: select a word and its definition pops up (Wiktionary); switch to *Translate* for any word or passage, into 25 languages (MyMemory), with a shortcut to the Google Translate app if installed. "Define" and "Translate" are also in the text-selection menu.
+- **Dictionary & translator**: select text, then choose **Copy**, **Dictionary** (Wiktionary definitions) or **Translate** (into 25 languages, via MyMemory, with a shortcut to the Google Translate app if installed).
 - Swipes starting on the bottom edge (the system's home / show-navigation gesture) are ignored by the page, so leaving the app doesn't fling the book.
 - Footnotes and internal links, with a "Back to where you were" button
 - Optional publisher styles

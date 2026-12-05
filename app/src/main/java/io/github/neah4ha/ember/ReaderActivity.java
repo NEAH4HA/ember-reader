@@ -59,7 +59,7 @@ public class ReaderActivity extends Activity {
     static final String EXTRA_KEY = "key";
 
     private FrameLayout root;
-    private WebView web;
+    private ReaderWebView web;
     private LinearLayout top, bottom, panelBody;
     private ScrollView panel;
     private TextView titleV, authorV, chapterV, pctV, backChip;
@@ -239,6 +239,18 @@ public class ReaderActivity extends Activity {
         if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) WebView.setWebContentsDebuggingEnabled(true);
         web.setVerticalScrollBarEnabled(true);
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        // Select text, then choose: Copy, Dictionary or Translate.
+        web.setSelectionActions((action, mode) -> selectionThen(t -> {
+            mode.finish();
+            if (action == R.id.menu_copy) {
+                android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("Ember Reader", t));
+                js("window.getSelection().removeAllRanges()");
+                if (Build.VERSION.SDK_INT < 33) Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show();
+            } else {
+                showLookup(t, action == R.id.menu_translate ? 1 : 0);
+            }
+        }));
         // A swipe that starts on the bottom edge is the system gesture (go home / reveal the
         // navigation bar). Don't let it fling the book: swallow the whole gesture.
         web.setOnTouchListener((v, e) -> {
@@ -359,16 +371,10 @@ public class ReaderActivity extends Activity {
             });
         }
 
-        /** Current text selection (debounced). A single word pops up its definition, like Play Books. */
+        /** Current text selection (debounced); used as a fallback by the selection menu. */
         @JavascriptInterface
         public void selected(String text) {
             lastSelection = text == null ? "" : text.trim();
-            String t = lastSelection;
-            if (t.isEmpty() || t.length() > 40 || t.contains(" ") || !t.matches(".*\\p{L}.*")) return;
-            runOnUiThread(() -> {
-                if (t.equals(lookupText) && lookup.getVisibility() == View.VISIBLE) return;
-                showLookup(t, 0);
-            });
         }
 
         @JavascriptInterface
@@ -738,11 +744,11 @@ public class ReaderActivity extends Activity {
             sw.setText("Aa");
             sw.setGravity(Gravity.CENTER);
             sw.setTextSize(16);
-            int f = prefs.filter();
-            sw.setTextColor(Prefs.mul(Prefs.THEMES[i][1], f));
+            int[] tc = prefs.colors(i);
+            sw.setTextColor(tc[1]);
             GradientDrawable c = new GradientDrawable();
             c.setShape(GradientDrawable.OVAL);
-            c.setColor(Prefs.mul(Prefs.THEMES[i][0], f));
+            c.setColor(tc[0]);
             c.setStroke(dp(prefs.theme == i ? 3 : 1), prefs.theme == i ? accent : fg2);
             sw.setBackground(c);
             col.addView(sw, new LinearLayout.LayoutParams(dp(52), dp(52)));
@@ -758,8 +764,9 @@ public class ReaderActivity extends Activity {
         panelBody.addView(themes);
 
         // Night light
-        switchRow("Night light", "Warm orange filter for late-night reading", prefs.night, on -> { prefs.night = on; changed(); });
-        if (prefs.night) {
+        switchRow("Night light", prefs.lightBg() ? "Warm orange filter for late-night reading"
+                : "Amber text on a black page for late-night reading", prefs.night, on -> { prefs.night = on; changed(); });
+        if (prefs.night && prefs.lightBg()) {
             sliderRow("Warmth", 100, Math.round(prefs.warmth * 100), v -> { prefs.warmth = v / 100f; applyLookLive(); });
             sliderRow("Intensity", 100, Math.round(prefs.intensity * 100), v -> { prefs.intensity = v / 100f; applyLookLive(); });
         }
@@ -943,22 +950,6 @@ public class ReaderActivity extends Activity {
     }
 
     // ------------------------------------------------------------------ dictionary & translator
-
-    /** Adds "Define" and "Translate" to the text-selection menu. */
-    @Override
-    public void onActionModeStarted(ActionMode mode) {
-        super.onActionModeStarted(mode);
-        Menu m = mode.getMenu();
-        if (m.findItem(R.id.menu_define) != null) return;
-        m.add(Menu.NONE, R.id.menu_define, 0, "Define").setOnMenuItemClickListener(i -> {
-            selectionThen(t -> showLookup(t, 0));
-            return true;
-        });
-        m.add(Menu.NONE, R.id.menu_translate, 1, "Translate").setOnMenuItemClickListener(i -> {
-            selectionThen(t -> showLookup(t, 1));
-            return true;
-        });
-    }
 
     interface TextCb { void on(String t); }
 
