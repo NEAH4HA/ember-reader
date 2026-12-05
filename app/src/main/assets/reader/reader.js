@@ -53,24 +53,32 @@
     r.push('section.ch p,section.ch div,section.ch li,section.ch blockquote,section.ch dd,section.ch dt,' +
       'section.ch span{line-height:' + s.lh + '!important;}');
     if (ff) r.push('section.ch,section.ch *:not(code):not(pre):not(kbd):not(samp){font-family:' + ff + '!important;}');
+    // Only text the book set as left/justified follows the setting; centred titles, scene breaks
+    // and right-aligned text keep the publisher's alignment (see markAlign).
     if (s.align !== 'original') {
-      r.push('section.ch p:not([class*="center"]):not([class*="right"]):not([style*="center"]):not([align]){text-align:' +
-        s.align + '!important;}');
+      r.push('section.ch [data-al]{text-align:' + s.align + '!important;text-align-last:auto!important;}');
     }
-    if (s.align === 'justify') r.push('section.ch p{-webkit-hyphens:auto;hyphens:auto;}');
+    // Never split words across lines.
+    r.push('section.ch,section.ch *{-webkit-hyphens:manual!important;hyphens:manual!important;}');
     r.push('section.ch a,section.ch a *{color:' + s.link + '!important;text-decoration:none!important;}');
     // Night light on a light page: tint pictures the same way as the text and paper.
     if (s.night && s.light) r.push('section.ch img,section.ch svg{mix-blend-mode:multiply;}');
     return r.join('\n');
   }
 
+  /** Adds a publisher stylesheet once; resolves when it has loaded (or failed, or after 3 s). */
   function addCss(href) {
-    if (!S.publisher || cssAdded[href]) return;
-    cssAdded[href] = 1;
+    if (!S.publisher) return Promise.resolve();
+    if (cssAdded[href]) return cssAdded[href];
     var l = document.createElement('link');
     l.rel = 'stylesheet';
     l.href = href;
+    cssAdded[href] = new Promise(function (done) {
+      l.onload = l.onerror = function () { done(); };
+      setTimeout(done, 3000);
+    });
     document.head.insertBefore(l, userStyle);
+    return cssAdded[href];
   }
   function addStyle(text) {
     if (!S.publisher || !text) return;
@@ -94,10 +102,10 @@
       if (!doc.body || doc.getElementsByTagName('parsererror').length) {
         doc = new DOMParser().parseFromString(t, 'text/html');
       }
-      var links = doc.getElementsByTagName('link');
+      var links = doc.getElementsByTagName('link'), sheets = [];
       for (var k = 0; k < links.length; k++) {
         var rel = (links[k].getAttribute('rel') || '').toLowerCase(), href = links[k].getAttribute('href');
-        if (rel.indexOf('stylesheet') >= 0 && href) addCss(abs(href, u));
+        if (rel.indexOf('stylesheet') >= 0 && href) sheets.push(addCss(abs(href, u)));
       }
       var styles = doc.getElementsByTagName('style');
       for (k = 0; k < styles.length; k++) addStyle(styles[k].textContent);
@@ -125,7 +133,8 @@
       Array.prototype.forEach.call(sec.querySelectorAll('a[href]'), function (a) {
         a.setAttribute('href', abs(a.getAttribute('href'), u));
       });
-      return sec;
+      // Wait for the book's CSS so the chapter appears styled and alignment is read correctly.
+      return Promise.all(sheets).then(function () { return sec; });
     }).catch(function (err) {
       var sec = document.createElement('section');
       sec.className = 'ch';
@@ -135,6 +144,17 @@
       sec.appendChild(p);
       return sec;
     });
+  }
+
+  /** Remember each paragraph's own alignment once, before any reader override applies. */
+  function markAlign(sec) {
+    var bl = blocks(sec);
+    for (var k = 0; k < bl.length; k++) {
+      var a = getComputedStyle(bl[k]).textAlign;
+      if (a === 'justify' || a === 'left' || a === 'start' || a === '-webkit-auto' || a === 'auto') {
+        bl[k].setAttribute('data-al', '');
+      }
+    }
   }
 
   function load(i, g0) {
@@ -150,6 +170,7 @@
           if (+c[k].getAttribute('data-i') > i) { after = c[k]; break; }
         }
         root.insertBefore(sec, after);
+        markAlign(sec);
         secs[i] = sec;
       });
       return sec;

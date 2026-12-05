@@ -35,7 +35,13 @@ public final class Prefs {
         size = sp.getInt("size", 19);
         margin = sp.getInt("margin", 1);
         font = sp.getString("font", "literata");
-        align = sp.getString("align", "justify");
+        align = sp.getString("align", "left");
+        if (sp.getInt("v", 1) < 2) {
+            // 1.3.0: justified text on a phone-width column leaves big gaps between words,
+            // and splitting words is unwanted, so switch everyone to left-aligned once.
+            align = "left";
+            sp.edit().putString("align", align).putInt("v", 2).apply();
+        }
         lineHeight = sp.getFloat("lh", 1.6f);
         night = sp.getBoolean("night", false);
         warmth = sp.getFloat("warmth", 0.5f);

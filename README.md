@@ -12,7 +12,7 @@ A tiny, offline EPUB reader for Android with a Play Books–style interface, bui
 - Themes: Light, Sepia, Dark, Black
 - **Night light**: on the Light and Sepia themes, a warm orange filter with adjustable *Warmth* (amber → deep orange) and *Intensity*. It works like a screen filter (multiply), so whites turn orange while blacks stay black. On the Dark and Black themes, it switches to a pure black page with amber text (`#EBA365`).
 - Typeface: Original (publisher's), Literata (Play Books' default typeface, bundled), Serif, Sans, Mono
-- Text size, line spacing, margins, alignment (publisher / left / justify with hyphenation)
+- Text size, line spacing, margins, alignment (left by default, for even word spacing; publisher or justify optional). Words are never split across lines, and centred titles and scene breaks keep the book's own alignment.
 - Brightness override, keep screen on, volume keys scroll one screen
 - Table of contents, manual bookmarks (tap the bookmark icon; long-press it to list them)
 - Progress scrubber to jump anywhere in the book
