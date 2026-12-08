@@ -11,6 +11,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.util.LruCache;
 import android.view.LayoutInflater;
+import android.view.Menu;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
@@ -38,6 +39,8 @@ public class LibraryActivity extends Activity {
         @Override protected int sizeOf(String k, Bitmap b) { return b.getByteCount(); }
     };
     private boolean scanning;
+    private String shelfId = Library.ALL;
+    private TextView libTitle, emptyTitle, emptyMsg;
     private Adapter adapter;
 
     @Override
@@ -80,8 +83,13 @@ public class LibraryActivity extends Activity {
         findViewById(R.id.btn_folder).setOnClickListener(v -> pickFolder());
         findViewById(R.id.btn_empty_folder).setOnClickListener(v -> pickFolder());
         findViewById(R.id.btn_file).setOnClickListener(v -> pickFile());
-        findViewById(R.id.btn_refresh).setOnClickListener(v -> scan());
-        scan();
+        findViewById(R.id.btn_refresh).setOnClickListener(v -> scan(null));
+        libTitle = findViewById(R.id.lib_title);
+        emptyTitle = findViewById(R.id.empty_title);
+        emptyMsg = findViewById(R.id.empty_msg);
+        libTitle.setOnClickListener(v -> libraryMenu());
+        shelfId = Library.get(this).current(); // reopen the library you were last in
+        scan(null);
     }
 
     @Override
@@ -101,22 +109,33 @@ public class LibraryActivity extends Activity {
     }
 
     private void refresh() {
-        List<Library.Book> l = Library.get(this).sorted();
+        Library lib = Library.get(this);
+        if (!Library.ALL.equals(shelfId) && lib.shelf(shelfId) == null) shelfId = Library.ALL;
+        Library.Shelf shelf = lib.shelf(shelfId);
+        libTitle.setText((shelf == null ? "All books" : shelf.name) + "  ▾");
+        List<Library.Book> l = lib.sorted(shelfId);
         books.clear();
         books.addAll(l);
         adapter.notifyDataSetChanged();
         boolean none = books.isEmpty();
+        if (shelf == null) {
+            emptyTitle.setText("Your books, read right where they are");
+            emptyMsg.setText("Pick the folder that holds your EPUB files. Nothing is uploaded or copied, and new books in that folder show up automatically.");
+        } else {
+            emptyTitle.setText("“" + shelf.name + "” is empty");
+            emptyMsg.setText("Choose a folder for this library, add EPUB files with +, or long-press a book in All books and pick Libraries.");
+        }
         empty.setVisibility(none && !scanning ? View.VISIBLE : View.GONE);
         grid.setVisibility(none ? View.GONE : View.VISIBLE);
     }
 
-    private void scan() {
+    private void scan(String newFolder) {
         if (scanning || Library.get(this).folders().isEmpty()) return;
         scanning = true;
         status.setVisibility(View.VISIBLE);
         status.setText("Looking for books…");
         new Thread(() -> {
-            Library.get(this).scan(() -> runOnUiThread(this::refresh));
+            Library.get(this).scan(() -> runOnUiThread(this::refresh), newFolder);
             runOnUiThread(() -> {
                 scanning = false;
                 status.setVisibility(View.GONE);
@@ -133,18 +152,140 @@ public class LibraryActivity extends Activity {
         startActivity(i);
     }
 
-    private void bookMenu(Library.Book b) {
-        new AlertDialog.Builder(this)
-                .setTitle(b.title)
-                .setMessage((b.author.isEmpty() ? "" : b.author + "\n") + Math.round(b.progress * 100) + "% read\n\n" + Uri.decode(b.uri))
-                .setPositiveButton("Read", (d, w) -> open(b))
-                .setNegativeButton("Remove from library", (d, w) -> {
-                    Library.get(this).remove(b);
-                    covers.remove(b.key);
-                    refresh();
-                    Toast.makeText(this, "Removed (the file on your phone is untouched)", Toast.LENGTH_LONG).show();
+    // ---------------------------------------------------------------- libraries
+
+    private void switchTo(String id) {
+        shelfId = id;
+        Library.get(this).setCurrent(id);
+        refresh();
+        grid.setSelection(0);
+    }
+
+    private void libraryMenu() {
+        Library lib = Library.get(this);
+        android.widget.PopupMenu pm = new android.widget.PopupMenu(this, libTitle);
+        List<Library.Shelf> shelves = lib.shelves();
+        Menu m = pm.getMenu();
+        m.add(0, 0, 0, mark("All books", Library.ALL) + "   " + lib.count(Library.ALL));
+        for (int i = 0; i < shelves.size(); i++) {
+            Library.Shelf s = shelves.get(i);
+            m.add(0, i + 1, i + 1, mark(s.name, s.id) + "   " + lib.count(s.id));
+        }
+        m.add(1, 1000, 1000, "＋  New library…");
+        Library.Shelf cur = lib.shelf(shelfId);
+        if (cur != null) {
+            m.add(1, 1001, 1001, "Rename “" + cur.name + "”…");
+            m.add(1, 1002, 1002, "Delete “" + cur.name + "”…");
+        }
+        pm.setOnMenuItemClickListener(item -> {
+            int id = item.getItemId();
+            if (id == 0) switchTo(Library.ALL);
+            else if (id <= shelves.size()) switchTo(shelves.get(id - 1).id);
+            else if (id == 1000) nameDialog("New library", "", name -> switchTo(Library.get(this).createShelf(name).id));
+            else if (id == 1001 && cur != null) nameDialog("Rename library", cur.name, name -> {
+                Library.get(this).renameShelf(cur.id, name);
+                refresh();
+            });
+            else if (id == 1002 && cur != null) new AlertDialog.Builder(this)
+                    .setTitle("Delete “" + cur.name + "”?")
+                    .setMessage("Only the library is deleted. Its books stay in All books, and the files on your phone are untouched.")
+                    .setPositiveButton("Delete", (d, w) -> {
+                        Library.get(this).deleteShelf(cur.id);
+                        switchTo(Library.ALL);
+                    })
+                    .setNegativeButton("Cancel", null).show();
+            return true;
+        });
+        pm.show();
+    }
+
+    private String mark(String name, String id) {
+        return (id.equals(shelfId) ? "✓  " : "     ") + name;
+    }
+
+    interface NameCb { void on(String name); }
+
+    private void nameDialog(String title, String initial, NameCb cb) {
+        android.widget.EditText et = new android.widget.EditText(this);
+        et.setSingleLine(true);
+        et.setHint("e.g. Novels, Manga, Study");
+        et.setText(initial);
+        et.setSelection(initial.length());
+        android.widget.FrameLayout box = new android.widget.FrameLayout(this);
+        box.setPadding(dp(20), dp(8), dp(20), 0);
+        box.addView(et);
+        AlertDialog d = new AlertDialog.Builder(this).setTitle(title).setView(box)
+                .setPositiveButton("Save", (x, y) -> {
+                    String n = et.getText().toString().trim();
+                    if (!n.isEmpty()) cb.on(n);
                 })
-                .show();
+                .setNegativeButton("Cancel", null).create();
+        if (d.getWindow() != null) d.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        d.show();
+        et.requestFocus();
+    }
+
+    /** Tick the libraries a book belongs to. */
+    private void chooseLibraries(Library.Book b) {
+        Library lib = Library.get(this);
+        List<Library.Shelf> shelves = lib.shelves();
+        if (shelves.isEmpty()) {
+            nameDialog("New library", "", name -> {
+                Library.Shelf s = Library.get(this).createShelf(name);
+                Library.get(this).setInShelf(b, s.id, true);
+                Toast.makeText(this, "Added to “" + name + "”", Toast.LENGTH_SHORT).show();
+                refresh();
+            });
+            return;
+        }
+        String[] names = new String[shelves.size()];
+        boolean[] checked = new boolean[shelves.size()];
+        for (int i = 0; i < names.length; i++) {
+            names[i] = shelves.get(i).name;
+            checked[i] = b.libs.contains(shelves.get(i).id);
+        }
+        new AlertDialog.Builder(this).setTitle("Libraries for “" + b.title + "”")
+                .setMultiChoiceItems(names, checked, (d, i, on) -> checked[i] = on)
+                .setPositiveButton("Done", (d, w) -> {
+                    for (int i = 0; i < names.length; i++) Library.get(this).setInShelf(b, shelves.get(i).id, checked[i]);
+                    refresh();
+                })
+                .setNeutralButton("New library…", (d, w) -> nameDialog("New library", "", name -> {
+                    Library.Shelf s = Library.get(this).createShelf(name);
+                    Library.get(this).setInShelf(b, s.id, true);
+                    refresh();
+                }))
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    private void bookMenu(Library.Book b) {
+        Library.Shelf cur = Library.get(this).shelf(shelfId);
+        ArrayList<String> items = new ArrayList<>();
+        items.add("Read");
+        items.add("Libraries…");
+        if (cur != null) items.add("Remove from “" + cur.name + "”");
+        items.add("Remove from app");
+        items.add("Details");
+        new AlertDialog.Builder(this)
+                .setTitle(b.title + "  ·  " + Math.round(b.progress * 100) + "%")
+                .setItems(items.toArray(new String[0]), (d, w) -> {
+                    String it = items.get(w);
+                    if (it.equals("Read")) open(b);
+                    else if (it.equals("Libraries…")) chooseLibraries(b);
+                    else if (it.startsWith("Remove from “") && cur != null) {
+                        Library.get(this).setInShelf(b, cur.id, false);
+                        refresh();
+                    } else if (it.equals("Remove from app")) {
+                        Library.get(this).remove(b);
+                        covers.remove(b.key);
+                        refresh();
+                        Toast.makeText(this, "Removed (the file on your phone is untouched)", Toast.LENGTH_LONG).show();
+                    } else if (it.equals("Details")) {
+                        new AlertDialog.Builder(this).setTitle(b.title)
+                                .setMessage((b.author.isEmpty() ? "" : b.author + "\n") + Math.round(b.progress * 100) + "% read\n\n" + Uri.decode(b.uri))
+                                .setPositiveButton("OK", null).show();
+                    }
+                }).show();
     }
 
     @SuppressWarnings("deprecation")
@@ -184,8 +325,8 @@ public class LibraryActivity extends Activity {
                 getContentResolver().takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION);
             } catch (Exception ignored) {
             }
-            Library.get(this).addFolder(tree);
-            scan();
+            Library.get(this).addFolder(tree, shelfId);
+            scan(tree.toString());
         } else if (req == REQ_FILE) {
             ArrayList<Uri> uris = new ArrayList<>();
             if (data.getClipData() != null) {
@@ -201,7 +342,7 @@ public class LibraryActivity extends Activity {
             status.setText("Adding…");
             new Thread(() -> {
                 int ok = 0;
-                for (Uri u : uris) if (Library.get(this).addFile(u) != null) ok++;
+                for (Uri u : uris) if (Library.get(this).addFile(u, shelfId) != null) ok++;
                 final int added = ok;
                 runOnUiThread(() -> {
                     status.setVisibility(View.GONE);

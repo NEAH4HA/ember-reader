@@ -181,9 +181,9 @@ final class Lookup {
         if (q.length() > 450) q = q.substring(0, 450);
         String src = from;
         if ("auto".equals(src)) {
-            // Detection services guess badly on one or two words, so use the script or the book's language there.
+            // Non-Latin scripts identify the language reliably; for everything else ask the service to detect it.
+            // (Book metadata is often wrong or missing, so it is not used here.)
             src = scriptLang(q);
-            if (src == null && q.split("\\s+").length < 3 && !base(bookLang).isEmpty()) src = base(bookLang);
             if (src == null) src = "Autodetect";
         }
         if (base(src).equals(base(to))) {

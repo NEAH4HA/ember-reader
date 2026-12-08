@@ -21,6 +21,7 @@ import android.view.ActionMode;
 import android.view.KeyEvent;
 import android.view.Menu;
 import android.view.MotionEvent;
+import android.view.ScaleGestureDetector;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -76,6 +77,19 @@ public class ReaderActivity extends Activity {
     // Bottom-edge swipes belong to the system (home / show bars), not to the book.
     private int edgeZone;
     private boolean edgeGesture;
+
+    // Pinch to zoom = change the text size (the page re-flows; your paragraph stays put).
+    private ScaleGestureDetector scaler;
+    private boolean pinching;
+    private int pinchStartSize;
+    private float pinchScale = 1f;
+    private long lastPinchApply;
+    private TextView zoomHint;
+    private final Runnable applyZoom = () -> {
+        lastPinchApply = android.os.SystemClock.uptimeMillis();
+        js("R.apply(" + prefs.toJs() + ")");
+    };
+    private final Runnable hideZoomHint = () -> zoomHint.animate().alpha(0).setDuration(250).start();
 
     // Dictionary / translation card
     private SheetView lookup;
@@ -253,12 +267,28 @@ public class ReaderActivity extends Activity {
         }));
         // A swipe that starts on the bottom edge is the system gesture (go home / reveal the
         // navigation bar). Don't let it fling the book: swallow the whole gesture.
+        setupPinch();
         web.setOnTouchListener((v, e) -> {
             int a = e.getActionMasked();
             if (a == MotionEvent.ACTION_DOWN) edgeGesture = e.getY() >= v.getHeight() - edgeZone;
-            boolean eat = edgeGesture;
-            if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) edgeGesture = false;
-            return eat;
+            if (edgeGesture) {
+                if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) edgeGesture = false;
+                return true;
+            }
+            scaler.onTouchEvent(e);
+            if (a == MotionEvent.ACTION_POINTER_DOWN && !pinching) {
+                // Second finger down: this is a pinch, not a scroll. Stop the page from scrolling.
+                pinching = true;
+                MotionEvent c = MotionEvent.obtain(e);
+                c.setAction(MotionEvent.ACTION_CANCEL);
+                web.onTouchEvent(c);
+                c.recycle();
+            }
+            if (pinching) {
+                if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) pinching = false;
+                return true;
+            }
+            return false;
         });
         web.addJavascriptInterface(bridge, "Android");
         web.setWebViewClient(new WebViewClient() {
@@ -273,6 +303,57 @@ public class ReaderActivity extends Activity {
             }
         });
         web.loadUrl("https://" + HOST + "/_app/index.html");
+    }
+
+    private void setupPinch() {
+        zoomHint = new TextView(this);
+        zoomHint.setTextSize(16);
+        zoomHint.setPadding(dp(20), dp(10), dp(20), dp(10));
+        zoomHint.setAlpha(0);
+        zoomHint.setElevation(dp(8));
+        FrameLayout.LayoutParams zl = new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER);
+        root.addView(zoomHint, zl);
+
+        scaler = new ScaleGestureDetector(this, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            @Override
+            public boolean onScaleBegin(ScaleGestureDetector d) {
+                pinchStartSize = prefs.size;
+                pinchScale = 1f;
+                GradientDrawable g = new GradientDrawable();
+                g.setColor(prefs.fg());
+                g.setCornerRadius(dp(24));
+                zoomHint.setBackground(g);
+                zoomHint.setTextColor(prefs.bg());
+                return true;
+            }
+
+            @Override
+            public boolean onScale(ScaleGestureDetector d) {
+                pinchScale *= d.getScaleFactor();
+                int size = Math.max(10, Math.min(44, Math.round(pinchStartSize * pinchScale)));
+                if (size != prefs.size) {
+                    prefs.size = size;
+                    zoomHint.setText("Text size  " + size);
+                    zoomHint.animate().cancel();
+                    zoomHint.setAlpha(1);
+                    web.removeCallbacks(hideZoomHint);
+                    // Re-flowing the text is the expensive part: at most ~8 times a second.
+                    web.removeCallbacks(applyZoom);
+                    long wait = Math.max(0, 120 - (android.os.SystemClock.uptimeMillis() - lastPinchApply));
+                    web.postDelayed(applyZoom, wait);
+                }
+                return true;
+            }
+
+            @Override
+            public void onScaleEnd(ScaleGestureDetector d) {
+                web.removeCallbacks(applyZoom);
+                applyZoom.run();
+                prefs.save();
+                web.postDelayed(hideZoomHint, 700);
+            }
+        });
+        scaler.setQuickScaleEnabled(false); // double-tap-and-drag stays a normal gesture
     }
 
     private static final HashMap<String, String> MIME = new HashMap<>();
@@ -980,28 +1061,6 @@ public class ReaderActivity extends Activity {
         return key == null ? "auto" : getSharedPreferences("reader", 0).getString("sl_" + key, "auto");
     }
 
-    private void pickSourceLang() {
-        String[] names = new String[Lookup.LANGS.length + 1];
-        names[0] = "Detect automatically";
-        for (int i = 0; i < Lookup.LANGS.length; i++) names[i + 1] = Lookup.LANGS[i][1];
-        new AlertDialog.Builder(this).setTitle("Translate from")
-                .setItems(names, (d, i) -> {
-                    if (key != null) getSharedPreferences("reader", 0).edit()
-                            .putString("sl_" + key, i == 0 ? "auto" : Lookup.LANGS[i - 1][0]).apply();
-                    showLookup(lookupText, 1);
-                }).show();
-    }
-
-    private void pickTargetLang() {
-        String[] names = new String[Lookup.LANGS.length];
-        for (int i = 0; i < names.length; i++) names[i] = Lookup.LANGS[i][1];
-        new AlertDialog.Builder(this).setTitle("Translate into")
-                .setItems(names, (d, i) -> {
-                    getSharedPreferences("reader", 0).edit().putString("tl", Lookup.LANGS[i][0]).apply();
-                    showLookup(lookupText, 1);
-                }).show();
-    }
-
     private void hideLookup() {
         js("window.getSelection().removeAllRanges()");
         lookupSeq++;
@@ -1009,7 +1068,23 @@ public class ReaderActivity extends Activity {
                 .withEndAction(() -> lookup.setVisibility(View.GONE)).start();
     }
 
+    private void setSourceLang(String code) {
+        if (key != null) getSharedPreferences("reader", 0).edit().putString("sl_" + key, code).apply();
+    }
+
+    private void setTargetLang(String code) {
+        getSharedPreferences("reader", 0).edit().putString("tl", code).apply();
+    }
+
     private void showLookup(String text, int tab) {
+        showLookup(text, tab, 0);
+    }
+
+    /**
+     * @param picker 0 = show the result, 1 = list of source languages, 2 = list of target languages.
+     * The language lists live inside the card (no pop-up dialog over the full-screen reader).
+     */
+    private void showLookup(String text, int tab, int picker) {
         if (text == null || text.trim().isEmpty()) return;
         boolean wasVisible = lookup.getVisibility() == View.VISIBLE;
         lookupText = text.trim().replaceAll("\\s+", " ");
@@ -1078,14 +1153,14 @@ public class ReaderActivity extends Activity {
             langs.setGravity(Gravity.CENTER_VERTICAL);
             langs.setPadding(dp(20), dp(10), dp(20), 0);
             TextView fromV = chip(("auto".equals(source) ? "Detect language" : Lookup.langName(source)) + "  ▾", false);
-            fromV.setOnClickListener(v -> pickSourceLang());
+            fromV.setOnClickListener(v -> showLookup(lookupText, 1, picker == 1 ? 0 : 1));
             TextView arrow = new TextView(this);
             arrow.setText("→");
             arrow.setTextColor(fg2);
             arrow.setTextSize(18);
             arrow.setGravity(Gravity.CENTER);
             TextView toV = chip(Lookup.langName(target) + "  ▾", true);
-            toV.setOnClickListener(v -> pickTargetLang());
+            toV.setOnClickListener(v -> showLookup(lookupText, 1, picker == 2 ? 0 : 2));
             LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(0, dp(38), 1);
             cl.setMargins(dp(4), 0, dp(4), 0);
             langs.addView(fromV, cl);
@@ -1097,6 +1172,37 @@ public class ReaderActivity extends Activity {
             detectedV.setPadding(dp(28), dp(6), dp(24), 0);
             detectedV.setVisibility(View.GONE);
             lookupBody.addView(detectedV);
+
+            if (picker != 0) {
+                TextView title = new TextView(this);
+                title.setText(picker == 1 ? "Translate from" : "Translate into");
+                title.setTextColor(fg2);
+                title.setTextSize(13);
+                title.setPadding(dp(24), dp(14), dp(24), dp(4));
+                lookupBody.addView(title);
+                int n = Lookup.LANGS.length + (picker == 1 ? 1 : 0);
+                for (int i = 0; i < n; i++) {
+                    final String code = picker == 1 ? (i == 0 ? "auto" : Lookup.LANGS[i - 1][0]) : Lookup.LANGS[i][0];
+                    String name = picker == 1 && i == 0 ? "Detect automatically" : Lookup.langName(code);
+                    boolean cur = code.equals(picker == 1 ? source : target);
+                    TextView row = row();
+                    row.setText(cur ? name + "   ✓" : name);
+                    row.setTextColor(cur ? accent : fg);
+                    row.setTypeface(null, cur ? Typeface.BOLD : Typeface.NORMAL);
+                    row.setPadding(dp(28), dp(12), dp(24), dp(12));
+                    row.setOnClickListener(v -> {
+                        if (picker == 1) setSourceLang(code);
+                        else setTargetLang(code);
+                        showLookup(lookupText, 1, 0);
+                    });
+                    lookupBody.addView(row);
+                }
+                View pad = new View(this);
+                lookupBody.addView(pad, new LinearLayout.LayoutParams(1, dp(16)));
+                if (!wasVisible) lookup.setVisibility(View.VISIBLE);
+                lookup.post(() -> lookup.scrollTo(0, 0));
+                return; // no lookup while choosing
+            }
         }
 
         TextView body = new TextView(this);
@@ -1164,8 +1270,10 @@ public class ReaderActivity extends Activity {
                 body.setText(res);
                 body.setTextColor(good ? fg : fg2);
                 if (tab == 1 && good) body.setTextSize(18);
-                if (tab == 1 && "auto".equals(source) && !detected[0].isEmpty()) {
-                    detectedV.setText("Detected: " + Lookup.langName(Lookup.base(detected[0]).equals("zh") ? "zh-CN" : Lookup.base(detected[0])));
+                if (tab == 1 && good && !detected[0].isEmpty()) {
+                    String d = Lookup.base(detected[0]).equals("zh") ? "zh-CN" : Lookup.base(detected[0]);
+                    detectedV.setText(("auto".equals(source) ? "Detected: " : "Translated from ") + Lookup.langName(d)
+                            + ("auto".equals(source) ? "  ·  wrong? tap the left button" : ""));
                     detectedV.setVisibility(View.VISIBLE);
                 }
             });

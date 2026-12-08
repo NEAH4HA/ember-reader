@@ -9,14 +9,16 @@ A tiny, offline EPUB reader for Android with a Play Books–style interface, bui
 ## Features
 
 - Library grid with covers, author and % read, sorted by last opened
+- **Libraries**: make your own (e.g. Novels, Manga, Study) from the title menu. Each library can watch its own folders, and a book can be in several. "All books" always has everything, and the app reopens the library you were last in.
 - Themes: Light, Sepia, Dark, Black
 - **Night light**: on the Light and Sepia themes, a warm orange filter with adjustable *Warmth* (amber → deep orange) and *Intensity*. It works like a screen filter (multiply), so whites turn orange while blacks stay black. On the Dark and Black themes, it switches to a pure black page with amber text (`#EBA365`).
 - Typeface: Original (publisher's), Literata (Play Books' default typeface, bundled), Serif, Sans, Mono
+- **Pinch to zoom** the text: pinch in or out to change the text size; the page re-flows and your paragraph stays on screen
 - Text size, line spacing, margins, alignment (left by default, for even word spacing; publisher or justify optional). Words are never split across lines, and centred titles and scene breaks keep the book's own alignment.
 - Brightness override, keep screen on, volume keys scroll one screen
 - Table of contents, manual bookmarks (tap the bookmark icon; long-press it to list them)
 - Progress scrubber to jump anywhere in the book
-- **Dictionary & translator**: select text, then choose **Copy**, **Dictionary** (Wiktionary definitions) or **Translate** (into 25 languages, via MyMemory, with a shortcut to the Google Translate app if installed). The source language is detected automatically (from the alphabet, the book's language for single words, or the translation service for longer passages), or you can fix it per book.
+- **Dictionary & translator**: select text, then choose **Copy**, **Dictionary** (Wiktionary definitions) or **Translate** (into 25 languages, via MyMemory, with a shortcut to the Google Translate app if installed). The source language is detected automatically (from the alphabet, or by the translation service), or you can fix it per book. The card shows which language was used.
 - Swipes starting on the bottom edge (the system's home / show-navigation gesture) are ignored by the page, so leaving the app doesn't fling the book.
 - Footnotes and internal links, with a "Back to where you were" button
 - Optional publisher styles
